@@ -101,7 +101,7 @@ public struct AlertToast: View{
         ///Present at the center of the screen
         case alert
         
-        ///Drop from the top of the screen
+        ///Drop from the top of the view
         case hud
         
         ///Banner from the bottom of the view
@@ -311,6 +311,7 @@ public struct AlertToast: View{
                             Text(LocalizedStringKey(title))
                                 .font(style?.titleFont ?? Font.body.bold())
                                 .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .textColor(style?.titleColor ?? nil)
                         }
                         if let subTitle = subTitle {
@@ -318,6 +319,7 @@ public struct AlertToast: View{
                                 .font(style?.subTitleFont ?? Font.footnote)
                                 .opacity(0.7)
                                 .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
                                 .textColor(style?.subtitleColor ?? nil)
                         }
                     }
@@ -327,8 +329,8 @@ public struct AlertToast: View{
             .padding(.vertical, 8)
             .frame(minHeight: 50)
             .alertBackground(style?.backgroundColor ?? nil)
-            .clipShape(Capsule())
-            .overlay(Capsule().stroke(Color.gray.opacity(0.2), lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 25))
+            .overlay(RoundedRectangle(cornerRadius: 25).stroke(Color.gray.opacity(0.2), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.1), radius: 5, x: 0, y: 6)
             .compositingGroup()
         }
@@ -430,21 +432,6 @@ public struct AlertToastModifier: ViewModifier{
     
     @State private var workItem: DispatchWorkItem?
     
-    @State private var hostRect: CGRect = .zero
-    @State private var alertRect: CGRect = .zero
-    
-    private var screen: CGRect {
-#if os(iOS)
-        return UIScreen.main.bounds
-#else
-        return NSScreen.main?.frame ?? .zero
-#endif
-    }
-    
-    private var offset: CGFloat{
-        return -hostRect.midY + alertRect.height
-    }
-    
     @ViewBuilder
     public func main() -> some View{
         if isPresenting{
@@ -468,20 +455,6 @@ public struct AlertToastModifier: ViewModifier{
                     .transition(AnyTransition.scale(scale: 0.8).combined(with: .opacity))
             case .hud:
                 alert()
-                    .overlay(
-                        GeometryReader{ geo -> AnyView in
-                            let rect = geo.frame(in: .global)
-                            
-                            if rect.integral != alertRect.integral{
-                                
-                                DispatchQueue.main.async {
-                                    
-                                    self.alertRect = rect
-                                }
-                            }
-                            return AnyView(EmptyView())
-                        }
-                    )
                     .onTapGesture {
                         onTap?()
                         if tapToDismiss{
@@ -536,24 +509,13 @@ public struct AlertToastModifier: ViewModifier{
         case .hud:
             content
                 .overlay(
-                    GeometryReader{ geo -> AnyView in
-                        let rect = geo.frame(in: .global)
-                        
-                        if rect.integral != hostRect.integral{
-                            DispatchQueue.main.async {
-                                self.hostRect = rect
-                            }
-                        }
-                        
-                        return AnyView(EmptyView())
+                    ZStack {
+                        main()
+                            .offset(y: offsetY)
                     }
-                        .overlay(ZStack{
-                            main()
-                                .offset(y: offsetY)
-                        }
-                                    .frame(maxWidth: screen.width, maxHeight: screen.height)
-                                    .offset(y: offset)
-                                    .animation(Animation.spring(), value: isPresenting))
+                    .padding(.horizontal, 16)
+                    .animation(Animation.spring(), value: isPresenting),
+                    alignment: .top
                 )
                 .valueChanged(value: isPresenting, onChange: { (presented) in
                     if presented{
@@ -566,7 +528,7 @@ public struct AlertToastModifier: ViewModifier{
                     main()
                         .offset(y: offsetY)
                 }
-                            .frame(maxWidth: screen.width, maxHeight: screen.height, alignment: .center)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                             .edgesIgnoringSafeArea(.all)
                             .animation(Animation.spring(), value: isPresenting))
                 .valueChanged(value: isPresenting, onChange: { (presented) in
